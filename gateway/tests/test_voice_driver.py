@@ -259,3 +259,109 @@ async def test_runtime_is_warmed_when_the_call_rings_and_language_is_passed_on()
     )
     assert warmed == ["ctc_1"]
     assert "Speak Telugu" in prompts[0]
+
+
+# ---- call forwarding: adding the owner -------------------------------------------------------------------
+
+from promptli_gateway.framing import AddOwnerMarker, frame_escalation_update, frame_owner_rules  # noqa: E402
+
+RULES = {
+    "owner_name": "Jash",
+    "conditions": ["work", "asks_for_owner"],
+    "custom": ["mentions an invoice"],
+    "wait_sec": 60,
+}
+
+
+def test_owner_rules_in_the_call_start() -> None:
+    call = {"call_id": "call_1", "direction": "inbound", "from": "+14165550123", "escalation_rules": RULES}
+    start = frame_call_start(call, greet=True, identity_name="Glow")
+    assert "forwarded from Jash's phone" in start and "about work" in start and "asks for Jash" in start
+    assert "mentions an invoice" in start and "emergency services" in start and "[[ADD_OWNER" in start
+    assert frame_owner_rules({"caller_is_owner": True, "escalation_rules": RULES}).startswith(
+        "The caller is your owner"
+    )
+    assert frame_owner_rules({"escalation_rules": None}) == ""
+
+
+def test_add_owner_marker_is_stripped_across_chunks() -> None:
+    m = AddOwnerMarker()
+    parts = [
+        "Sure. [[ADD_",
+        "OWNER urgency=urgent: invoice ",
+        "question]] One moment, I'm ",
+        "getting Jash. [x] [[y",
+    ]
+    out = "".join(m.feed(p) for p in parts) + m.flush()
+    assert out == "Sure. One moment, I'm getting Jash. [x] [[y" and m.found == ("urgent", "invoice question")
+    plain = AddOwnerMarker()
+    assert (
+        plain.feed("the price is [5] dollars") + plain.flush() == "the price is [5] dollars"
+        and plain.found is None
+    )
+    lower = AddOwnerMarker()
+    lower.feed("[[add_owner: wants a callback]]")
+    assert lower.found == ("normal", "wants a callback")
+
+
+def test_escalation_updates_become_notes() -> None:
+    assert "Jash has been alerted" in (
+        frame_escalation_update({"status": "requested", "wait_sec": 60}, "Jash") or ""
+    )
+    assert "take a message" in (
+        frame_escalation_update({"status": "failed", "message": "no line"}, "Jash") or ""
+    )
+    assert frame_escalation_update({"status": "expired"}, "Jash") is None
+
+
+class EscalatingAdapter(SlowAdapter):
+    async def run_turn(
+        self, session_key: str, prompt: str, *, kind: TurnKind, resume_id: str | None
+    ) -> AsyncIterator[TurnChunk]:
+        self.kinds.append(kind)
+        if kind is TurnKind.POST_CALL:
+            yield TurnDone(text="NO_REPLY", session_id="s1")
+            return
+        self.prompts.append(prompt)
+        if "invoice" in prompt:
+            for part in [
+                "[[ADD_OWNER urgency=urgent: ",
+                "invoice question]] ",
+                "One moment, I'm getting Jash.",
+            ]:
+                yield TextDelta(part)
+            yield TurnDone(text="", session_id="s1")
+            return
+        yield TextDelta("Okay.")
+        yield TurnDone(text="Okay.", session_id="s1")
+
+    prompts: list[str]
+
+
+async def test_driver_sends_call_escalate_once_and_never_speaks_the_marker() -> None:
+    adapter = EscalatingAdapter()
+    adapter.prompts = []
+    link = await drive(
+        [
+            {**INCOMING, "escalation_rules": RULES},
+            {"type": "call.start", "turn_id": "t0", "greet": False},
+            {"type": "call.transcript", "turn_id": "t1", "text": "It's about the invoice", "is_final": True},
+            {"type": "call.escalation", "status": "requested", "wait_sec": 60},
+            {
+                "type": "call.transcript",
+                "turn_id": "t2",
+                "text": "the invoice again please",
+                "is_final": True,
+            },
+            {"type": "call.transcript", "turn_id": "t3", "text": "ok thanks", "is_final": True},
+            {"type": "call.stop", "reason": "caller_hangup"},
+        ],
+        adapter,
+        gap=0.3,
+    )
+    (esc,) = link.of("call.escalate")
+    assert esc["reason"] == "invoice question" and esc["urgency"] == "urgent" and esc["call_id"] == "call_1"
+    spoken = "".join(f["delta"] for f in link.of("call.text"))
+    assert "ADD_OWNER" not in spoken and "getting Jash" in spoken
+    assert "forwarded from Jash's phone" in adapter.prompts[0]
+    assert any("Jash has been alerted" in p for p in adapter.prompts[1:])

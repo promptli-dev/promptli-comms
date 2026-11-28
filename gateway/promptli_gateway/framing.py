@@ -154,6 +154,9 @@ def frame_call_start(call: dict[str, Any], *, greet: bool, identity_name: str) -
         # Contact memories arrive as plain strings (the API) or {"memory": ...} objects (older payloads).
         notes = (str(m.get("memory", m)) if isinstance(m, dict) else str(m) for m in memories[:10])
         lines.append("What you know about them: " + "; ".join(notes))
+    owner = frame_owner_rules(call)
+    if owner:
+        lines.append(owner)
     note = language_note((call.get("voice") or {}).get("language"))
     if note:
         lines.append(note)
@@ -258,3 +261,100 @@ def frame_supervise_question(question: str, lines: list[str]) -> str:
         "Look it up with your tools if needed, then reply with ONLY the answer the assistant should tell the "
         "caller (one or two plain sentences). If you can't answer, reply exactly: NO_REPLY"
     )
+
+
+# ---- call forwarding: adding the owner (Promptli docs/26 §6) ---------------------------------------------
+
+CONDITION_TEXT = {
+    "work": "the call is about work (clients, jobs, invoices, bookings)",
+    "urgent": "the caller says it's urgent or can't wait",
+    "asks_for_owner": "the caller asks for {owner} by name",
+    "known_contact": "the caller is someone {owner} knows (a saved contact)",
+}
+# The agent writes this anywhere in a reply to add the owner; the caller never hears it.
+MARKER_PREFIX = "[[ADD_OWNER"
+ADD_OWNER_RE = re.compile(
+    r"\[\[ADD_OWNER(?:\s+urgency=(normal|urgent|emergency))?\s*:\s*([^\]]{1,300})\]\]", re.I
+)
+
+
+def frame_owner_rules(call: dict[str, Any]) -> str:
+    """For a forwarded call: who the owner is and when to add them to the call. Empty otherwise."""
+    if call.get("caller_is_owner"):
+        return "The caller is your owner, calling their own agent. Help them directly."
+    rules = call.get("escalation_rules")
+    if not isinstance(rules, dict):
+        return ""
+    owner = str(rules.get("owner_name") or "the owner")
+    whens = [
+        CONDITION_TEXT[c].format(owner=owner) for c in rules.get("conditions") or [] if c in CONDITION_TEXT
+    ]
+    whens += [str(c) for c in rules.get("custom") or []]
+    lines = [
+        f"This call was forwarded from {owner}'s phone. You answer it; add {owner} to the call only when:",
+        *[f"- {w}" for w in whens],
+        "- always and immediately: the caller says they are emergency services (911, police, fire,"
+        " ambulance).",
+        f"To add {owner}, write [[ADD_OWNER urgency=urgent: one-line reason]] (urgency normal, urgent or"
+        " emergency) at the start of your reply; the caller never hears it."
+        f" Then tell the caller you're getting {owner}"
+        " and keep them company until they join. Add them at most once per call.",
+    ]
+    return "\n".join(lines)
+
+
+def frame_escalation_update(frame: dict[str, Any], owner: str) -> str | None:
+    """A `call.escalation` frame as a private note for the agent's next reply."""
+    status = frame.get("status")
+    if status == "requested":
+        wait = frame.get("wait_sec")
+        return (
+            f"(System note: {owner} has been alerted and can join by calling in"
+            + (f" within about {wait} seconds" if wait else "")
+            + ". Keep the caller company; don't promise an exact time.)"
+        )
+    if status == "failed":
+        return (
+            f"(System note: {owner} couldn't be added: "
+            f"{frame.get('message') or frame.get('error') or 'unavailable'}."
+            " Offer to take a message instead.)"
+        )
+    return None  # expired arrives as owner guidance from the voice service
+
+
+class AddOwnerMarker:
+    """Strips [[ADD_OWNER …]] from a streamed reply and reports it. Holds back a possible partial marker
+    ("[[ADD_…" split across chunks) until it can tell."""
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self.found: tuple[str, str] | None = None  # (urgency, reason)
+
+    def feed(self, text: str) -> str:
+        self._buf += text
+        out = ""
+        while self._buf:
+            m = ADD_OWNER_RE.search(self._buf)
+            if m:
+                if self.found is None:
+                    self.found = ((m.group(1) or "normal").lower(), m.group(2).strip())
+                out += self._buf[: m.start()]
+                self._buf = self._buf[m.end() :].lstrip()
+                continue
+            start = self._buf.find("[")
+            if start == -1:
+                out, self._buf = out + self._buf, ""
+                break
+            out += self._buf[:start]
+            cand = self._buf = self._buf[start:]
+            head = cand[: len(MARKER_PREFIX)].upper()
+            if not MARKER_PREFIX.startswith(head) or len(cand) > 340:
+                out += cand[0]  # not (or no longer possibly) a marker: release one char, keep scanning
+                self._buf = cand[1:]
+                continue
+            break  # could still become a marker: hold it
+        return out
+
+    def flush(self) -> str:
+        rest, self._buf = self._buf, ""
+        return rest
