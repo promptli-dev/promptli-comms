@@ -58,9 +58,13 @@ the call's record, transcript and `call.started` / `call.ended` events are persi
 | client → server | `{"type":"call.transfer","call_id","to","say"?}` | Transfer to an E.164 number. |
 | client → server | `{"type":"call.dtmf","call_id","digits"}` | Send keypad tones (e.g. to navigate a phone menu). |
 | client → server | `{"type":"call.voice","call_id","voice_id"?,"speed"?}` | Change voice or speed from the next reply. |
+| server → client | `call.incoming` also carries `forwarding`, `caller_is_owner`, `escalation_rules` (`{owner_name, conditions, custom, wait_sec}` or null) | Call forwarding: the call came through the owner's own phone, and these are the rules for adding them. |
+| client → server | `{"type":"call.escalate","call_id","reason","urgency"?,"summary"?,"condition"?}` | Add the owner to this forwarded call (`urgency`: normal, urgent or emergency). They get an alert and join by calling in; keep the caller company. Once per call. |
+| server → client | `{"type":"call.escalation","call_id","status","escalation_id","wait_sec"?,"error"?,"message"?}` | The owner was alerted (`requested`), couldn't be (`failed`), or didn't join in time (`expired`: take a message). When they join, the call moves to them and you get `call.stop`. |
 
 While you think, we play short fillers ("Mm-hmm, one sec.") after 0.7 s, progress lines from 4 s, and a
-graceful message at 45 s. Your first delta stops them. Tip: stream a short spoken acknowledgment first, then
+graceful message at 45 s. Your first delta stops them. The gateway (`promptli-gateway` ≥ 0.2.4) gives the agent the
+owner's rules and sends `call.escalate` when the agent writes `[[ADD_OWNER urgency=…: reason]]` (never spoken). Tip: stream a short spoken acknowledgment first, then
 do tool work, then answer in one or two sentences. Never send markdown, code or URLs to speak.
 
 ## Close codes

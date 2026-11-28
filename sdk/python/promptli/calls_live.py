@@ -114,6 +114,24 @@ class LiveCall:
     async def transfer(self, to: str, say: str | None = None) -> None:
         await self._send({"type": "call.transfer", "to": to, **({"say": say} if say else {})})
 
+    async def escalate(
+        self,
+        reason: str,
+        *,
+        urgency: str = "normal",
+        summary: str | None = None,
+        condition: str | None = None,
+    ) -> None:
+        """Add the owner to this forwarded call (call forwarding). They get an alert and join by calling
+        in; keep the caller company meanwhile. A `call.escalation` frame reports requested / failed /
+        expired."""
+        frame: dict[str, Any] = {"type": "call.escalate", "reason": reason[:300], "urgency": urgency}
+        if summary:
+            frame["summary"] = summary[:1000]
+        if condition:
+            frame["condition"] = condition[:200]
+        await self._send(frame)
+
     async def dtmf(self, digits: str) -> None:
         """Press keys (navigate a phone menu)."""
         await self._send({"type": "call.dtmf", "digits": digits})
