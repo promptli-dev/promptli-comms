@@ -1,0 +1,252 @@
+{
+  "tools": [
+    {
+      "name": "get_channel_status",
+      "description": "Shows this agent identity's email address, phone number, SMS 10DLC and WhatsApp readiness, Agent Link connection state, and any setup issues to resolve.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_email",
+      "description": "Sends a new plain-text email from this agent identity's address to one or more recipients. Use reply_email instead to answer an existing email. In test mode nothing is delivered; the send is simulated.",
+      "kind": "send",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Recipient email addresses."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject line."
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain-text body."
+          }
+        },
+        "required": [
+          "to",
+          "subject",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reply_email",
+      "description": "Sends a plain-text reply to the sender of an email, in the same thread. Use a message id from list_emails or get_conversation. In test mode nothing is delivered; the send is simulated.",
+      "kind": "send",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "The id of the email being answered."
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain-text reply body."
+          }
+        },
+        "required": [
+          "message_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_emails",
+      "description": "Lists recent emails in this agent identity's mailbox, newest first, optionally only received (inbound) or only sent (outbound).",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "How many to return (default 20, at most 100)."
+          },
+          "direction": {
+            "type": "string",
+            "description": "inbound: received only. outbound: sent only.",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_text",
+      "description": "Sends an SMS from this agent identity's phone number to one phone number. In test mode nothing is delivered; the send is simulated.",
+      "kind": "send",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Recipient. Phone number in E.164 form, e.g. +14155550100."
+          },
+          "body": {
+            "type": "string",
+            "description": "Message text."
+          }
+        },
+        "required": [
+          "to",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "place_call",
+      "description": "Places an outbound phone call now from this agent identity's number. Returns a call id for get_call and get_call_transcript. In test mode no real call is made: a simulated callee answers.",
+      "kind": "send",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Who to call. Phone number in E.164 form, e.g. +14155550100."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why you are calling, in a sentence. The voice assistant opens with it."
+          },
+          "opening": {
+            "type": "string",
+            "description": "Optional exact first line to say when they answer."
+          },
+          "context": {
+            "type": "string",
+            "description": "Optional facts the voice assistant may use during the call."
+          },
+          "hosted": {
+            "type": "boolean",
+            "description": "true (default): the Promptli cloud voice assistant holds the conversation from reason/context (works everywhere with no local service). false: route to your own agent connected over Agent Link."
+          }
+        },
+        "required": [
+          "to",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_call",
+      "description": "Gets one call's status, outcome, who ended it, start and end times, billing, follow-up actions and summary.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "description": "The call id from place_call or get_conversation."
+          }
+        },
+        "required": [
+          "call_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_call_transcript",
+      "description": "Gets the turn-by-turn transcript of one call.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "description": "The call id from place_call or get_conversation."
+          }
+        },
+        "required": [
+          "call_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_conversations",
+      "description": "Lists the people this agent identity has talked to across email, texts and calls, most recent first, with each person's contact_key for get_conversation.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "How many to return (default 20, at most 100)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_conversation",
+      "description": "Gets the full history with one person (emails, texts and calls, newest first). Use a contact_key from list_conversations.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "contact_key": {
+            "type": "string",
+            "description": "The person's contact_key from list_conversations."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "How many to return (default 50, at most 200)."
+          }
+        },
+        "required": [
+          "contact_key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "lookup_contact",
+      "description": "Finds a saved contact by email address or phone number and returns their name, company and saved memories. Returns null when no contact matches.",
+      "kind": "read",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Email address to look up."
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number to look up. Phone number in E.164 form, e.g. +14155550100."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -55,6 +55,12 @@ Voices and engines: `promptli call voices --provider openai` lists the voices fo
 
 Webhooks: `from promptli import verify_webhook` → `verify_webhook(raw_body, headers, "whsec_…")`.
 
+Agent tools: `promptli.tools.PromptliToolkit("glow")` runs the same tools as the hosted MCP server
+(`send_email`, `place_call`, `get_call_transcript`, …) from any framework. Ready-made packages:
+`promptli-openai-agents`, `langchain-promptli`, `promptli-claude-agent` and, for TypeScript, `@promptli-npm/ai-sdk`.
+Coding agents: `promptli setup codex` (or `cursor`, `opencode`) adds the hosted MCP server to their config.
+Docs: https://promptli.com/comms/docs
+
 ## Development
 ```bash
 uv sync
