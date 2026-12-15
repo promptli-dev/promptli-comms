@@ -17,13 +17,56 @@ jobs:
           version: "0.9.28"
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
-      - run: uv run ruff check sdk gateway tests
-      - run: uv run ruff format --check sdk gateway tests
-      - run: uv run pyright
+      - run: uv run ruff check sdk gateway tests integrations scripts
+      - run: uv run ruff format --check sdk gateway tests integrations scripts
       - run: uv run pytest
       - name: Generated models match spec
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         run: ./scripts/generate_models.sh && git diff --exit-code sdk/python/promptli/_generated
+      - name: Tool catalog matches promptli.tools
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: uv run python scripts/dump_tool_catalog.py && git diff --exit-code integrations/tool-catalog.json
+  integrations:
+    # OpenAI Agents SDK, LangChain and Claude Agent SDK packages against a mocked API. Pyright runs here because
+    # its include list covers these packages, which the main job doesn't install.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.28"
+          python-version: "3.12"
+      - run: uv sync --frozen --group integrations
+      - run: uv run pyright
+      - run: uv run pytest integrations
+  vercel-ai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the TypeScript SDK the package is tested against
+        working-directory: sdk/typescript
+        run: pnpm install --frozen-lockfile && pnpm run build
+      - working-directory: integrations/vercel-ai
+        run: pnpm install --frozen-lockfile && pnpm run typecheck && pnpm run test && pnpm run build
+  go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test ./...
   typescript:
     runs-on: ubuntu-latest
     defaults:

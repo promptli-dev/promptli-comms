@@ -5,13 +5,24 @@ requires-python = ">=3.11"
 dependencies = ["promptli[cli]", "promptli-gateway"]
 
 [tool.uv.workspace]
-members = ["sdk/python", "gateway"]
+members = [
+    "sdk/python",
+    "gateway",
+    "integrations/openai-agents",
+    "integrations/langchain",
+    "integrations/claude-agent-sdk",
+]
 
 [tool.uv.sources]
 promptli = { workspace = true }
 promptli-gateway = { workspace = true }
+promptli-openai-agents = { workspace = true }
+langchain-promptli = { workspace = true }
+promptli-claude-agent = { workspace = true }
 
 [dependency-groups]
+# The framework packages and their tests: `uv sync --group integrations` (CI job "integrations").
+integrations = ["promptli-openai-agents", "langchain-promptli", "promptli-claude-agent"]
 dev = [
     "datamodel-code-generator[http]>=0.86",
     "pyright>=1.1.414",
@@ -34,12 +45,24 @@ ignore = ["S101"]
 "**/tests/**" = ["S105", "S106", "ASYNC", "E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["promptli", "promptli_gateway"]
+known-first-party = [
+    "promptli",
+    "promptli_gateway",
+    "promptli_openai_agents",
+    "langchain_promptli",
+    "promptli_claude_agent",
+]
 
 [tool.pyright]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
-include = ["sdk/python/promptli", "gateway/promptli_gateway"]
+include = [
+    "sdk/python/promptli",
+    "gateway/promptli_gateway",
+    "integrations/openai-agents/promptli_openai_agents",
+    "integrations/langchain/langchain_promptli",
+    "integrations/claude-agent-sdk/promptli_claude_agent",
+]
 exclude = ["**/_generated/**", "**/tests/**"]
 reportMissingTypeStubs = false
 reportUnknownMemberType = false

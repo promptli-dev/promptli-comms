@@ -1,6 +1,6 @@
 """Promptli Comms Python SDK: email, SMS and phone calls for AI agents."""
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"
 
 from promptli.auth import (
     OAuthCredential,

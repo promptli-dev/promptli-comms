@@ -1,0 +1,5 @@
+packages:
+  - "."
+# Tests and builds use the SDK from this repo; the published package depends on @promptli-npm/sdk from npm.
+overrides:
+  "@promptli-npm/sdk": "link:../../sdk/typescript"

@@ -1,0 +1,29 @@
+[project]
+name = "langchain-promptli"
+version = "0.1.0"
+description = "Promptli Comms tools for LangChain and LangGraph: email, texts and phone calls for your agent"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Promptli" }]
+keywords = ["ai-agents", "email", "sms", "voice", "phone-calls", "langchain", "langgraph"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications",
+    "Typing :: Typed",
+]
+dependencies = ["promptli>=0.2.5,<0.3", "langchain-core>=1.0"]
+
+[project.urls]
+Homepage = "https://promptli.com/comms/docs"
+Repository = "https://github.com/promptli-dev/promptli-comms"
+Issues = "https://github.com/promptli-dev/promptli-comms/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["langchain_promptli"]

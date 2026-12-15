@@ -1,0 +1,55 @@
+{
+  "name": "@promptli-npm/ai-sdk",
+  "version": "0.1.0",
+  "description": "Promptli Comms tools for the Vercel AI SDK: email, texts and phone calls for your agent.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "ai",
+    "ai-sdk",
+    "vercel",
+    "agents",
+    "email",
+    "sms",
+    "phone-calls",
+    "promptli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/promptli-dev/promptli-comms.git",
+    "directory": "integrations/vercel-ai"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@promptli-npm/sdk": "^0.1.5"
+  },
+  "peerDependencies": {
+    "ai": ">=6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "ai": "^7.1.6",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

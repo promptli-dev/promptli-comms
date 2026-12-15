@@ -840,6 +840,29 @@ def sandbox_inbound_text(
     _out(_run(_with(lambda p: p.sandbox.inbound_text(identity, body, from_number=from_number))), True)
 
 
+@app.command("setup")
+def setup_client(
+    client: Annotated[str, typer.Argument(help="codex, cursor or opencode")],
+    project: Annotated[
+        bool, typer.Option("--project", help="This folder's config instead of the user-wide one")
+    ] = False,
+) -> None:
+    """Add Promptli's hosted MCP server (email, texts, calls) to a coding agent. No key is written:
+    the agent signs in with OAuth and your human approves in the browser."""
+    from promptli.cli import setup as s
+
+    if client not in s.CLIENTS:
+        console.print(f"[red]Unknown client {client}.[/] Use one of: {', '.join(s.CLIENTS)}.")
+        raise typer.Exit(2)
+    try:
+        res = s.setup(client, project=Path.cwd() if project else None)  # type: ignore[arg-type]
+    except s.SetupError as err:
+        console.print(f"[red]Not changed:[/] {err}")
+        raise typer.Exit(1) from err
+    console.print(("Added Promptli to " if res.changed else "Promptli is already in ") + str(res.path))
+    console.print(res.next_step)
+
+
 @signup_app.command("create")
 def signup_create(
     human_email: str,
