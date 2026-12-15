@@ -41,7 +41,7 @@ Its official MCP Registry entry, `com.promptli/comms`, is defined in [`server.js
 ```python
 from promptli import Promptli
 
-with Promptli() as p:  # PROMPTLI_API_KEY from the environment
+with Promptli() as p:  # the `promptli login` login, or PROMPTLI_API_KEY
     glow = p.identity("glow")
     glow.send_email("jane@example.com", "Your booking", text="Confirmed for 3pm")
     glow.provision_phone_number(region="NY")
@@ -67,7 +67,7 @@ asyncio.run(main())
 Log in: `promptli login` opens your browser, where you pick or create an agent (add `--number` to get it a
 phone number, `--no-browser` on SSH). Nothing to copy or paste; the login refreshes itself and can be revoked
 under **API keys → Connected apps**. `promptli login --api-key` still works, and so does `PROMPTLI_API_KEY`.
-In code, `AsyncPromptli(credential_auth(path))` uses a saved login.
+In code, `Promptli()` and `AsyncPromptli()` use that saved login when no key is given.
 
 CLI: `promptli login`, `promptli logout`, `promptli whoami`, `promptli email send -i glow --to jane@example.com --subject Hi --text Hello`,
 `promptli text send -i glow --to +15551234567 --text Hi`, `promptli events tail -i glow`, `promptli doctor -i glow`.

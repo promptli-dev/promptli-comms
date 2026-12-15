@@ -148,13 +148,17 @@ def test_get_calls_and_reads_encode_ids() -> None:
     assert convo.calls[0].request.url.params["limit"] == "20"
 
 
-def test_default_client_needs_a_login(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_default_client_uses_env_then_saved_login(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from promptli import tools
+    from promptli.auth import save_credential
 
     monkeypatch.delenv("PROMPTLI_API_KEY", raising=False)
-    monkeypatch.setattr(tools, "CREDENTIALS_PATH", tmp_path / "credentials")
+    monkeypatch.delenv("PROMPTLI_BASE_URL", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
     with pytest.raises(Exception, match="promptli login"):
         tools.default_client()
-    monkeypatch.setenv("PROMPTLI_API_KEY", KEY)
-    monkeypatch.setenv("PROMPTLI_BASE_URL", BASE)
+    save_credential(tmp_path / ".promptli" / "credentials", {"api_key": KEY, "base_url": BASE})
     assert tools.default_client().transport.base_url == BASE
+    monkeypatch.setenv("PROMPTLI_API_KEY", KEY)
+    monkeypatch.setenv("PROMPTLI_BASE_URL", "https://other.test.invalid")
+    assert tools.default_client().transport.base_url == "https://other.test.invalid"

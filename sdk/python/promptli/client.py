@@ -12,7 +12,7 @@ import httpx
 
 from promptli._generated import models as m
 from promptli._http import DEFAULT_BASE_URL, Transport
-from promptli.auth import TokenSource
+from promptli.auth import TokenSource, saved_login
 from promptli.errors import PromptliError
 from promptli.identity import AsyncIdentity
 
@@ -315,7 +315,9 @@ class Signup(_Namespace):
 
 
 class AsyncPromptli:
-    """Async client. `async with AsyncPromptli() as p: await p.identity("glow").send_text(...)`."""
+    """Async client. `async with AsyncPromptli() as p: await p.identity("glow").send_text(...)`.
+
+    With no api_key it uses PROMPTLI_API_KEY, else the login saved by `promptli login` (refreshes itself)."""
 
     def __init__(
         self,
@@ -327,9 +329,15 @@ class AsyncPromptli:
         user_agent: str | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
+        # No key given and none in PROMPTLI_API_KEY: use the login `promptli login` saved, if there is one.
+        auth: str | TokenSource = api_key or os.environ.get("PROMPTLI_API_KEY", "")
+        saved_base: str | None = None
+        if not auth:
+            login, saved_base = saved_login()
+            auth = login or ""
         self._t = Transport(
-            api_key=api_key or os.environ.get("PROMPTLI_API_KEY", ""),
-            base_url=base_url or os.environ.get("PROMPTLI_BASE_URL", DEFAULT_BASE_URL),
+            api_key=auth,
+            base_url=base_url or os.environ.get("PROMPTLI_BASE_URL") or saved_base or DEFAULT_BASE_URL,
             timeout=timeout,
             max_retries=max_retries,
             user_agent=user_agent,

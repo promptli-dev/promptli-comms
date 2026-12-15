@@ -16,17 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import threading
 from collections.abc import Callable, Coroutine, Iterable, Mapping
 from concurrent.futures import Future
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Literal, TypeVar
 from urllib.parse import quote
 
-from promptli._http import DEFAULT_BASE_URL
-from promptli.auth import OAuthCredential, credential_auth
 from promptli.client import AsyncPromptli
 from promptli.errors import PromptliError
 
@@ -38,7 +34,6 @@ write: changes Promptli data only."""
 
 Route = tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]
 
-CREDENTIALS_PATH = Path.home() / ".promptli" / "credentials"
 E164 = "Phone number in E.164 form, e.g. +14155550100."
 SENT_NOTE = " In test mode nothing is delivered; the send is simulated."
 HOSTED = (
@@ -265,19 +260,7 @@ def select_tools(
 
 def default_client(*, user_agent: str | None = None) -> AsyncPromptli:
     """A client from `PROMPTLI_API_KEY`, or else the login saved by `promptli login` (refreshes itself)."""
-    auth = credential_auth(CREDENTIALS_PATH, env_key=os.environ.get("PROMPTLI_API_KEY"))
-    if auth is None:
-        raise PromptliError(
-            "Not connected to Promptli: run `promptli login` once (your human approves in the browser), "
-            "or set PROMPTLI_API_KEY.",
-            code="invalid_api_key",
-        )
-    base = os.environ.get("PROMPTLI_BASE_URL")
-    if not base and CREDENTIALS_PATH.exists():
-        stored: dict[str, Any] = json.loads(CREDENTIALS_PATH.read_text())
-        oauth = OAuthCredential.from_dict(stored)
-        base = oauth.base_url if oauth else stored.get("base_url")
-    return AsyncPromptli(auth, base_url=base or DEFAULT_BASE_URL, user_agent=user_agent)
+    return AsyncPromptli(user_agent=user_agent)
 
 
 class _LoopThread:

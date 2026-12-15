@@ -11,16 +11,8 @@ from langchain.agents import create_agent
 from langchain_promptli import PromptliToolkit
 
 agent = create_agent("openai:gpt-5", tools=PromptliToolkit("glow").get_tools())
-result = agent.invoke(
-    {
-        "messages": [
-            (
-                "user",
-                "Email jane@example.com that order #1042 is ready, then call +14165550123 to confirm pickup before 6pm.",
-            )
-        ]
-    }
-)
+task = "Email jane@example.com that order #1042 is ready, then call +14165550123 to confirm pickup."
+result = agent.invoke({"messages": [("user", task)]})
 print(result["messages"][-1].content)
 ```
 

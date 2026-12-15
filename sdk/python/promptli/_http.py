@@ -29,7 +29,11 @@ class Transport:
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         if not api_key:
-            raise PromptliError("No API key: pass api_key=… or set PROMPTLI_API_KEY.", code="invalid_api_key")
+            raise PromptliError(
+                "Not connected: run `promptli login` once (your human approves in the browser), "
+                "or pass api_key=… / set PROMPTLI_API_KEY.",
+                code="invalid_api_key",
+            )
         # A plain key, or a token source (browser login) that refreshes short-lived tokens on its own.
         self.auth: TokenSource = StaticToken(api_key) if isinstance(api_key, str) else api_key
         self.base_url = base_url.rstrip("/")

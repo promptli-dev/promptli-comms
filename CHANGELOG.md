@@ -16,6 +16,8 @@ https://promptli.com/comms/docs/changelog.
   without writing any key; the agent signs in with OAuth. Existing settings are kept.
 - **Go SDK** (`github.com/promptli-dev/promptli-comms/sdk/go`): email, texts, calls, transcripts, conversations,
   webhooks, retries with idempotency keys. Contract tests keep it in line with `spec/openapi.json`.
+- Python: `Promptli()` and `AsyncPromptli()` with no key use the login saved by `promptli login` (after
+  `PROMPTLI_API_KEY`), so scripts need no pasted key.
 - Python: `promptli.tools` (framework-neutral tools, `PromptliToolkit`). TypeScript: `promptliTools(client)`,
   `TOOL_SPECS`, `isToolError`.
 

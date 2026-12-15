@@ -259,6 +259,26 @@ def credential_auth(path: Path, *, env_key: str | None = None) -> TokenSource | 
     return StaticToken(str(key)) if key else None
 
 
+def default_credentials_path() -> Path:
+    """Where `promptli login` saves the login: ~/.promptli/credentials."""
+    return Path.home() / ".promptli" / "credentials"
+
+
+def saved_login(path: Path | None = None) -> tuple[TokenSource | None, str | None]:
+    """The login `promptli login` saved and the API base URL it was made against; (None, None) if none."""
+    path = path or default_credentials_path()
+    auth = credential_auth(path)
+    if auth is None:
+        return None, None
+    try:
+        stored: dict[str, Any] = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return auth, None
+    cred = OAuthCredential.from_dict(stored)
+    base = cred.base_url if cred else stored.get("base_url")
+    return auth, str(base) if base else None
+
+
 # ---- browser login ------------------------------------------------------------------------------------
 
 _DONE_PAGE = (
