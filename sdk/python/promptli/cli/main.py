@@ -23,6 +23,7 @@ from rich.table import Table
 from promptli import AsyncPromptli, PromptliError
 from promptli._http import DEFAULT_BASE_URL
 from promptli.auth import OAuthCredential, OAuthToken, browser_login, credential_auth, save_credential
+from promptli.testing import FINISHED, failures, junit_xml, load_scenarios
 
 app = typer.Typer(help="Promptli Comms: email, SMS and phone calls for AI agents.", no_args_is_help=True)
 identities_app = typer.Typer(help="Agent identities", no_args_is_help=True)
@@ -856,6 +857,136 @@ def signup_create(
 def signup_verify(code: str) -> None:
     ok = _run(_with(lambda p: p.signup.verify(code)))
     console.print("Verified ✓" if ok else "Not verified")
+
+
+# ---- call latency and `promptli test` (scorecard gaps 4 and 14) -----------------------------------------
+
+
+def _ms(v: Any) -> str:
+    return "-" if v is None else f"{v} ms"
+
+
+@call_app.command("latency")
+def call_latency(call_id: str, as_json: JsonOpt = False) -> None:
+    """Per-reply timing waterfall: speech to text, first token, phrase, text to speech, network."""
+    lat = _run(_with(lambda p: p.calls.latency(call_id)))
+    if as_json:
+        _out(lat, True)
+        return
+    table = Table(
+        title=f"{call_id} latency{' (live)' if lat.get('live') else ''}", header_style="bold #F04A28"
+    )
+    for col in ("turn", "brain", "stt", "first token", "phrase", "tts", "network", "first audio", "heard"):
+        table.add_column(col, justify="left" if col in ("turn", "brain") else "right")
+    for t in lat["turns"]:
+        table.add_row(
+            t["turn_id"],
+            t["brain"],
+            *[
+                _ms(t.get(k))
+                for k in ("stt_ms", "llm_ms", "buffer_ms", "tts_ms", "network_ms", "ttfa_ms", "heard_ms")
+            ],
+        )
+    console.print(table)
+    s = lat["summary"]
+    console.print(
+        f"time to first audio p50 {_ms(s['ttfa']['p50_ms'])} · p95 {_ms(s['ttfa']['p95_ms'])} "
+        f"over {s['turns']} replies; heard p50 {_ms(s['heard']['p50_ms'])}"
+    )
+
+
+def _step_summary(run: dict[str, Any]) -> None:
+    """GitHub Actions job summary: a Markdown table of the run."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    icon = {"passed": "✅", "failed": "❌", "error": "⚠️", "running": "⏳"}
+    lines = [
+        f"### promptli test {icon.get(run['status'], '')} {run['status']}",
+        "",
+        "| Scenario | Channel | Result | Latency p95 | Details |",
+        "|---|---|---|---|---|",
+    ]
+    scenarios: list[dict[str, Any]] = run["scenarios"]
+    for sc in scenarios:
+        latency: dict[str, Any] = sc.get("latency") or {}
+        detail = "; ".join(failures(sc)).replace("|", "\\|")
+        result = f"{icon.get(sc['status'], '')} {sc['status']}"
+        lines.append(
+            f"| {sc['name']} | {sc['channel']} | {result} | {_ms(latency.get('p95_ms'))} | {detail} |"
+        )
+    with open(path, "a") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+@app.command("test")
+def test_cmd(
+    file: Annotated[Path, typer.Argument(help="Scenario file (YAML or JSON)")],
+    target: Annotated[
+        str | None,
+        typer.Option("--target", "-t", help="Agent under test (handle or idn_ id); overrides the file"),
+    ] = None,
+    timeout: Annotated[float, typer.Option(help="Seconds to wait for the run to finish")] = 300.0,
+    junit: Annotated[
+        Path | None, typer.Option("--junit", help="Also write JUnit XML (CI test reports)")
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Run scenarios against your agent: synthetic customers call, text, email or WhatsApp it, and each
+    reply's content, outcome, latency and AI disclosure are checked. Exits 1 if a scenario fails (for CI).
+
+    Test keys (psk_test_) go through the sandbox: no phone network, no cost. Live keys call and text from
+    Promptli's numbers."""
+    try:
+        doc = load_scenarios(file, target=target)
+    except (OSError, ValueError) as err:
+        console.print(f"[red]{err}[/]")
+        raise typer.Exit(2) from err
+    source = "github_actions" if os.environ.get("GITHUB_ACTIONS") == "true" else "cli"
+
+    async def go() -> dict[str, Any]:
+        async with _client() as p:
+            run = await p.test_runs.create(doc["target"], doc["scenarios"], source=source)
+            if not as_json:
+                console.print(
+                    f"Run [bold]{run['id']}[/]: {len(doc['scenarios'])} scenarios against @{doc['target']} …"
+                )
+            return await p.test_runs.wait(run["id"], timeout=timeout)
+
+    run = _run(go())
+    if junit is not None:
+        junit.write_text(junit_xml(run))
+    _step_summary(run)
+    if as_json:
+        _out(run, True)
+    else:
+        table = Table(header_style="bold #F04A28")
+        for col in ("scenario", "channel", "result", "latency p95", "details"):
+            table.add_column(col)
+        colors = {"passed": "green", "failed": "red", "error": "yellow"}
+        for sc in run["scenarios"]:
+            status = sc["status"]
+            table.add_row(
+                sc["name"],
+                sc["channel"],
+                f"[{colors.get(status, 'white')}]{status}[/]",
+                _ms((sc.get("latency") or {}).get("p95_ms")),
+                "; ".join(failures(sc)),
+            )
+        console.print(table)
+        summ = run["summary"]
+        secs = (run.get("duration_ms") or 0) / 1000
+        console.print(
+            f"{summ['passed']} passed, {summ['failed']} failed, {summ['errors']} errors in {secs:.1f} s "
+            f"· {run['quota']['used']}/{run['quota']['included']} runs this month"
+        )
+    if run["status"] not in FINISHED:
+        console.print(
+            f"[yellow]Still running after {timeout:.0f} s.[/] Check it with GET /v1/test-runs/{run['id']}."
+        )
+        raise typer.Exit(2)
+    if run["status"] != "passed":
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

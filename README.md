@@ -66,6 +66,40 @@ Voices and engines: `promptli call voices --provider openai` lists the voices fo
 
 Webhooks: `from promptli import verify_webhook` → `verify_webhook(raw_body, headers, "whsec_…")`.
 
+Latency: `promptli call latency call_…` prints each reply's timing waterfall (speech to text, the agent's first
+token, text to speech, network). It is measured on every call; `p.calls.latency(call_id)` returns it, and
+`p.calls.latency_otlp(call_id)` returns it as OpenTelemetry traces.
+
+## Test your agent in CI
+
+`promptli test` sends synthetic customers at your agent: they call, text, email and WhatsApp it, and each
+scenario checks the replies, the outcome, the latency and that the agent says it's an AI. With a test key
+(`psk_test_…`) the run goes through Promptli's sandbox: no phone network and no cost, and your real agent
+answers over Agent Link. Live keys run from Promptli's numbers over the phone network (100 scenario runs a
+month included). The scenarios run in parallel, so 10 of them usually finish in well under 2 minutes.
+
+```bash
+promptli test examples/promptli-test.yml --junit promptli-test.xml   # exits 1 if a scenario fails
+```
+
+See [examples/promptli-test.yml](examples/promptli-test.yml) for the file format. In GitHub Actions:
+
+```yaml
+name: Agent tests
+on: [pull_request]
+jobs:
+  promptli-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: promptli-dev/promptli-comms/actions/test@main
+        with:
+          scenarios: tests/promptli-test.yml
+          api-key: ${{ secrets.PROMPTLI_TEST_KEY }}  # a psk_test_ key: no cost
+```
+
+The action writes a JUnit report (`promptli-test.xml`) and a table in the job summary.
+
 ## Development
 ```bash
 uv sync
