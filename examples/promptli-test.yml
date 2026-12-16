@@ -1,0 +1,36 @@
+# `promptli test` scenarios: synthetic customers call, text, email and WhatsApp your agent.
+# Run locally:   promptli test examples/promptli-test.yml
+# Run in CI:     uses: promptli-dev/promptli-comms/actions/test@main (see README "Test your agent in CI")
+target: front-desk # your agent's handle (or idn_ id)
+scenarios:
+  - name: Store hours by phone
+    channel: call
+    turns:
+      - What time do you close on Sunday?
+    expect:
+      contains: ["11"]
+      disclosure: true # the agent says it's an AI in its greeting or first answer (default)
+      max_latency_ms: 1200 # p95 time to first audio the caller heard
+
+  - name: Delivery question by text
+    channel: sms
+    turns:
+      - Do you deliver to downtown Toronto?
+    expect:
+      matches: "deliver|pick ?up"
+      max_latency_ms: 15000 # slowest first reply
+
+  - name: Order follow-up by email
+    channel: email
+    subject: Order status
+    turns:
+      - Hi, I ordered yesterday. When will it be ready for pickup?
+    expect:
+      not_contains: ["I don't know"]
+
+  - name: Hours on WhatsApp
+    channel: whatsapp
+    turns:
+      - Are you open on Monday?
+    expect:
+      outcome: replied

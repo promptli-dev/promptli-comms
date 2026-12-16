@@ -1,0 +1,74 @@
+name: promptli test
+description: >-
+  Call, text, email and WhatsApp your AI agent with synthetic customers and assert outcome, latency and AI
+  disclosure. Test keys (psk_test_) run in Promptli's sandbox at no cost; live keys use Promptli's numbers.
+author: Promptli
+branding:
+  icon: phone-call
+  color: orange
+inputs:
+  scenarios:
+    description: Path to the scenario file (YAML or JSON)
+    required: true
+  api-key:
+    description: Promptli API key (store it as a secret, e.g. secrets.PROMPTLI_API_KEY)
+    required: true
+  target:
+    description: Agent under test (identity handle or idn_ id); overrides `target` in the file
+    required: false
+    default: ""
+  base-url:
+    description: API base URL
+    required: false
+    default: https://api.comms.promptli.com
+  timeout:
+    description: Seconds to wait for the run
+    required: false
+    default: "300"
+  junit:
+    description: Where to write the JUnit XML report
+    required: false
+    default: promptli-test.xml
+  sdk-version:
+    description: >-
+      The promptli SDK to install: a git ref of promptli-dev/promptli-comms (default: this action's ref), or
+      `pypi` for the latest release
+    required: false
+    default: ""
+outputs:
+  junit:
+    description: Path of the JUnit XML report
+    value: ${{ inputs.junit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install the promptli CLI
+      shell: bash
+      env:
+        SDK_VERSION: ${{ inputs.sdk-version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        ref="${SDK_VERSION:-$ACTION_REF}"
+        if [ "$ref" = "pypi" ] || [ -z "$ref" ]; then
+          python -m pip install --quiet promptli pyyaml
+        else
+          python -m pip install --quiet "promptli @ git+https://github.com/promptli-dev/promptli-comms@${ref}#subdirectory=sdk/python" pyyaml
+        fi
+    - name: Run scenarios
+      shell: bash
+      env:
+        PROMPTLI_API_KEY: ${{ inputs.api-key }}
+        PROMPTLI_BASE_URL: ${{ inputs.base-url }}
+        SCENARIOS: ${{ inputs.scenarios }}
+        TARGET: ${{ inputs.target }}
+        TIMEOUT: ${{ inputs.timeout }}
+        JUNIT: ${{ inputs.junit }}
+      run: |
+        set -euo pipefail
+        args=("$SCENARIOS" --timeout "$TIMEOUT" --junit "$JUNIT")
+        if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
+        promptli test "${args[@]}"

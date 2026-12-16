@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
-from collections.abc import AsyncIterator, Coroutine, Iterator
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from typing import Any, Literal, TypeVar, cast
 
 import httpx
@@ -180,6 +180,17 @@ class Calls(_Namespace):
     async def get(self, call_id: str) -> m.Call:
         return m.Call.model_validate(await self._t.request("GET", f"/v1/calls/{call_id}"))
 
+    async def latency(self, call_id: str) -> dict[str, Any]:
+        """The per-turn timing waterfall (speech to text, first token, text to speech, network) and its p50 /
+        p95 summary. Live while the call runs."""
+        res: dict[str, Any] = await self._t.request("GET", f"/v1/calls/{call_id}/latency")
+        return res
+
+    async def latency_otlp(self, call_id: str) -> dict[str, Any]:
+        """The same as OpenTelemetry traces (OTLP/HTTP JSON): POST it to a collector's /v1/traces."""
+        res: dict[str, Any] = await self._t.request("GET", f"/v1/calls/{call_id}/latency/otlp")
+        return res
+
     async def transcript(self, call_id: str) -> m.Transcript:
         return m.Transcript.model_validate(await self._t.request("GET", f"/v1/calls/{call_id}/transcript"))
 
@@ -314,6 +325,48 @@ class Signup(_Namespace):
         return m.SignupStatus.model_validate(await self._t.request("POST", "/v1/signup/resend"))
 
 
+class TestRuns(_Namespace):
+    """`promptli test`: scenarios against your agent. Test keys: the sandbox; live keys: the phone network."""
+
+    __test__ = False
+
+    async def create(
+        self, target: str, scenarios: list[dict[str, Any]], *, source: str | None = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"target": target, "scenarios": scenarios}
+        if source:
+            body["source"] = source
+        res: dict[str, Any] = await self._t.request("POST", "/v1/test-runs", json=body)
+        return res
+
+    async def get(self, run_id: str) -> dict[str, Any]:
+        res: dict[str, Any] = await self._t.request("GET", f"/v1/test-runs/{run_id}")
+        return res
+
+    async def list(self, *, limit: int = 20) -> list[dict[str, Any]]:
+        res: dict[str, Any] = await self._t.request("GET", "/v1/test-runs", params={"limit": limit})
+        return list(res["data"])
+
+    async def wait(
+        self,
+        run_id: str,
+        *,
+        timeout: float = 300.0,  # noqa: ASYNC109 - a polling budget, not an I/O timeout
+        poll: float = 2.0,
+        on_update: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Poll until the run finishes (passed, failed or error) or `timeout` seconds pass."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            run = await self.get(run_id)
+            if on_update is not None:
+                on_update(run)
+            if run["status"] != "running" or loop.time() >= deadline:
+                return run
+            await asyncio.sleep(poll)
+
+
 class AsyncPromptli:
     """Async client. `async with AsyncPromptli() as p: await p.identity("glow").send_text(...)`."""
 
@@ -343,6 +396,7 @@ class AsyncPromptli:
         self.calls = Calls(self._t)
         self.sandbox = Sandbox(self._t)
         self.signup = Signup(self._t)
+        self.test_runs = TestRuns(self._t)
 
     @property
     def transport(self) -> Transport:
